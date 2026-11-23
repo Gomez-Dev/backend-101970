@@ -31,7 +31,15 @@ API REST desarrollada con Node.js, Express y MongoDB para gestionar usuarios, pr
 
 ## Instalación y ejecución
 
-Clonar el repositorio e instalar las dependencias:
+### Requisitos previos
+
+Para instalar y ejecutar el proyecto se necesita:
+
+- Node.js.
+- npm.
+- MongoDB instalado y funcionando localmente en el puerto `27017`.
+
+### Clonar el repositorio e instalar dependencias
 
 ```bash
 git clone https://github.com/Gomez-Dev/backend-101970.git
@@ -41,23 +49,29 @@ cd backend-101970
 npm install
 ```
 
-Crear un archivo `.env` en la raíz del proyecto:
+### Configurar el entorno de desarrollo
+
+Crear el archivo `.env` a partir del archivo de ejemplo:
+
+```bash
+cp .env.example .env
+```
+
+El archivo `.env` debe contener:
 
 ```env
 PORT=3000
-
 MONGODB_URI=mongodb://127.0.0.1:27017/shipnow
-
 NODE_ENV=development
 ```
 
-Los nombres de las variables deben coincidir con los utilizados en la configuración del proyecto.
+La aplicación utiliza la base de datos `shipnow` para el entorno de desarrollo.
 
-No subir el archivo `.env` al repositorio. Utilizar `.env.example` como referencia.
+El archivo `.env` contiene la configuración local y no debe subirse al repositorio.
 
-Se necesita una instancia de MongoDB accesible mediante la URI configurada.
+### Iniciar la aplicación
 
-Iniciar el servidor en desarrollo:
+Verificar que el servicio de MongoDB esté iniciado y ejecutar:
 
 ```bash
 npm run dev
@@ -66,6 +80,12 @@ npm run dev
 La API estará disponible en:
 
 http://localhost:3000
+
+Para ejecutar la aplicación sin el modo de desarrollo:
+
+```bash
+npm start
+```
 
 ## Documentación interactiva con Swagger
 
@@ -175,9 +195,9 @@ Tipos de documentos admitidos:
 
 Ejemplo de solicitud mediante Postman:
 
-- Método: `POST`
-- URL: `/api/users/:id/documents`
-- Body: `form-data`
+- Método: `POST`.
+- URL: `/api/users/:id/documents`.
+- Body: `form-data`.
 - Campo `file`: seleccionar el archivo.
 - Campo `documentType`: indicar el tipo de documento.
 
@@ -196,7 +216,7 @@ Parámetros:
 | `id`   | Path | Identificador MongoDB de la entrega |
 | `file` | File | Archivo PDF, JPG, JPEG o PNG        |
 
-Se permite asociar múltiples comprobantes a una misma entrega mediante solicitudes sucesivas.
+Se permite asociar múltiples comprobantes a una misma entrega mediante solicitudes sucesivas. Cada solicitud permite cargar un archivo.
 
 ### Metadatos almacenados
 
@@ -220,7 +240,9 @@ uploads/
 └── deliveries/
 ```
 
-La configuración de Multer se encuentra centralizada y separada de los routers.
+La configuración de Multer se encuentra centralizada en `src/config/multer.config.js` y separada de los routers.
+
+Los directorios de almacenamiento se crean automáticamente cuando se realiza una carga y no necesitan estar incluidos previamente en el repositorio.
 
 La carpeta `uploads/` está excluida del repositorio mediante `.gitignore`, evitando subir archivos cargados por los usuarios a GitHub.
 
@@ -229,15 +251,24 @@ La carpeta `uploads/` está excluida del repositorio mediante `.gitignore`, evit
 La implementación contempla:
 
 - Archivo obligatorio.
-- Formatos permitidos.
+- Validación de extensión y tipo MIME.
 - Tamaño máximo de 5 MB.
 - Validación del campo esperado (`file`).
 - Validación del tipo de documento.
-- Verificación de existencia del usuario o entrega.
-- Manejo de errores durante el almacenamiento y asociación de archivos.
+- Verificación de existencia del usuario o entrega antes de procesar la carga.
+- Manejo de errores durante el almacenamiento y la asociación de archivos.
 - Eliminación del archivo físico cuando ocurre un error durante su persistencia.
 
 Los errores de carga se integran con el sistema centralizado de manejo de errores.
+
+Entre los códigos específicos de carga se encuentran:
+
+- `FILE_REQUIRED`: no se adjuntó un archivo.
+- `INVALID_FILE_TYPE`: el formato del archivo no está permitido.
+- `FILE_TOO_LARGE`: el archivo supera el tamaño máximo.
+- `UNEXPECTED_FILE_FIELD`: se utilizó un campo de archivo incorrecto.
+- `INVALID_DOCUMENT_TYPE`: el tipo de documento no es válido.
+- `FILE_SAVE_ERROR`: ocurrió un error durante el almacenamiento o la persistencia del archivo.
 
 ## Mocks — `/api/mocks`
 
@@ -333,23 +364,14 @@ tests/
 
 ### Configuración del entorno de testing
 
-Crear un archivo `.env.test` en la raíz del proyecto:
+El entorno de pruebas utiliza una base de datos independiente de la utilizada durante el desarrollo.
 
-```env
-PORT=3001
+Antes de ejecutar los tests, es necesario:
 
-MONGODB_URI=mongodb://127.0.0.1:27017/shipnow_test
+1. Tener MongoDB instalado y funcionando localmente en el puerto `27017`.
+2. Crear el archivo `.env.test` a partir del archivo `.env.test.example`.
 
-NODE_ENV=test
-```
-
-El entorno de testing utiliza una base de datos independiente de la utilizada durante el desarrollo.
-
-El archivo `tests/setup.js` configura la conexión a MongoDB, limpia la base de datos antes de cada prueba y cierra la conexión al finalizar la ejecución.
-
-El archivo `.env.test` no debe subirse al repositorio. Se proporciona un archivo `.env.test.example` como referencia.
-
-Para configurar el entorno de pruebas:
+Desde Git Bash, ejecutar:
 
 ```bash
 cp .env.test.example .env.test
@@ -357,43 +379,62 @@ cp .env.test.example .env.test
 
 En Windows también puede copiarse manualmente el archivo `.env.test.example` y renombrar la copia como `.env.test`.
 
+El archivo `.env.test` debe contener:
+
+```env
+PORT=3001
+MONGODB_URI=mongodb://127.0.0.1:27017/shipnow_test
+NODE_ENV=test
+```
+
+La base de datos `shipnow_test` es independiente de la base de desarrollo `shipnow`.
+
+El archivo `tests/setup.js` se encarga de:
+
+- Establecer la conexión con MongoDB.
+- Limpiar la base de datos antes de cada prueba.
+- Cerrar la conexión al finalizar la ejecución.
+
+La limpieza automática permite ejecutar las pruebas repetidamente sin necesitar una limpieza manual de la base de datos.
+
+Los archivos `.env` y `.env.test` no deben subirse al repositorio. Se proporcionan `.env.example` y `.env.test.example` como archivos de referencia.
+
 ### Ejecutar las pruebas
 
-Desde la raíz del proyecto:
+Desde la raíz del proyecto, ejecutar:
 
 ```bash
 npm test
 ```
 
+El comando utiliza `.env.test` para cargar las variables del entorno de testing y ejecuta Mocha junto con la configuración inicial definida en `tests/setup.js`.
+
 No es necesario iniciar manualmente el servidor de desarrollo para ejecutar las pruebas. Supertest realiza las solicitudes directamente sobre la aplicación Express.
 
-La instancia de MongoDB debe estar disponible y el entorno de testing debe estar configurado correctamente.
+Es necesario que MongoDB esté iniciado y que el archivo `.env.test` esté correctamente configurado.
 
 ### Cobertura de las pruebas
 
 Las pruebas funcionales contemplan:
 
+- **Aplicación:** verificación de respuestas HTTP `404` para rutas inexistentes.
 - **Users:** creación, consulta, actualización, eliminación, validaciones y carga de documentos.
-- **Products:** operaciones y validaciones del recurso.
 - **Orders:** creación, listado, consulta por ID, actualización de estado y validaciones.
 - **Deliveries:** creación, listado, valores predeterminados, validaciones y carga de comprobantes.
 - **Mocks:** generación de usuarios y pedidos, validación de cantidades y persistencia mediante seed.
-- **Logger:** verificación de la respuesta del endpoint y sus niveles de logging.
+- **Logger:** verificación del endpoint y del manejo de rutas inexistentes.
 - **Swagger:** generación de la especificación OpenAPI, presencia de los endpoints documentados y acceso HTTP a Swagger UI.
-- **Aplicación:** verificación de respuestas HTTP `404` para rutas inexistentes.
 
-Las pruebas de carga de archivos verifican, entre otros escenarios:
+Los escenarios de carga de archivos cubiertos por las pruebas actuales incluyen:
 
 - Carga correcta de documentos y comprobantes.
 - Rechazo de solicitudes sin archivos.
 - Rechazo de formatos no permitidos.
 - Rechazo de tipos de documento inválidos.
-- Rechazo de archivos que superan el tamaño máximo.
-- Rechazo de campos de archivo incorrectos.
 - Rechazo de comprobantes asociados a entregas inexistentes.
 - Asociación de múltiples comprobantes a una misma entrega.
 
-**Última ejecución registrada: 52 pruebas aprobadas.**
+**Última ejecución de referencia: 52 pruebas aprobadas.**
 
 ## Logging con Winston
 
@@ -432,4 +473,4 @@ El repositorio excluye archivos que no deben compartirse, como:
 - Archivos de logs generados.
 - Archivos cargados por usuarios en `uploads/`.
 
-Los archivos de ejemplo de configuración se mantienen disponibles para facilitar la instalación y ejecución del proyecto.
+Los archivos de ejemplo de configuración `.env.example` y `.env.test.example` se mantienen disponibles para facilitar la instalación y ejecución del proyecto.
