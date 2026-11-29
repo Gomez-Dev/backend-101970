@@ -142,23 +142,69 @@
  *                 payload:
  *                   $ref: '#/components/schemas/Delivery'
  *       '400':
- *         description: Archivo faltante, formato no permitido, tamaño excedido o campo de archivo incorrecto.
+ *         description: Archivo faltante, formato no permitido o campo de archivo incorrecto.
  *         content:
  *           application/json:
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
+ *             examples:
+ *               FILE_REQUIRED:
+ *                 summary: Archivo obligatorio
+ *                 value:
+ *                   status: error
+ *                   code: FILE_REQUIRED
+ *                   message: Debes adjuntar un archivo
+ *               INVALID_FILE_TYPE:
+ *                 summary: Formato no permitido
+ *                 value:
+ *                   status: error
+ *                   code: INVALID_FILE_TYPE
+ *                   message: El tipo de archivo no está permitido
+ *               UNEXPECTED_FILE_FIELD:
+ *                 summary: Campo de archivo incorrecto
+ *                 value:
+ *                   status: error
+ *                   code: UNEXPECTED_FILE_FIELD
+ *                   message: El campo del archivo no es válido
  *       '404':
  *         description: Entrega no encontrada.
  *         content:
  *           application/json:
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
+ *             examples:
+ *               DELIVERY_NOT_FOUND:
+ *                 summary: Entrega inexistente
+ *                 value:
+ *                   status: error
+ *                   code: DELIVERY_NOT_FOUND
+ *                   message: Entrega no encontrada
+ *       '413':
+ *         description: El archivo supera el tamaño máximo permitido de 5 MB.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/ErrorResponse'
+ *             examples:
+ *               FILE_TOO_LARGE:
+ *                 summary: Archivo superior a 5 MB
+ *                 value:
+ *                   status: error
+ *                   code: FILE_TOO_LARGE
+ *                   message: El archivo supera el tamaño máximo permitido de 5 MB
  *       '500':
  *         description: Error interno al guardar el comprobante.
  *         content:
  *           application/json:
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
+ *             examples:
+ *               FILE_SAVE_ERROR:
+ *                 summary: Error de persistencia
+ *                 value:
+ *                   status: error
+ *                   code: FILE_SAVE_ERROR
+ *                   message: No se pudo guardar el archivo
  */
 
 export {};

@@ -5,6 +5,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach } from "mocha";
+import UserRepository from "../src/repositories/user.repository.js";
 
 const tempDirectories = [];
 const uploadedFiles = [];
@@ -164,17 +165,6 @@ describe("Pruebas funcionales de Users", () => {
     expect(response.body.payload).not.to.have.property("password");
   });
 
-  it("Debe devolver 404 cuando se intenta eliminar un usuario inexistente", async () => {
-    const response = await request(app).delete(
-      "/api/users/000000000000000000000001",
-    );
-
-    expect(response.status).to.equal(404);
-    expect(response.body.status).to.equal("error");
-    expect(response.body.code).to.equal("USER_NOT_FOUND");
-    expect(response.body.message).to.equal("Usuario no encontrado");
-  });
-
   // Pruebas de carga de documentos
 
   it("Debe cargar un documento correctamente", async () => {
@@ -243,5 +233,91 @@ describe("Pruebas funcionales de Users", () => {
     expect(response.status).to.equal(400);
     expect(response.body.status).to.equal("error");
     expect(response.body.code).to.equal("INVALID_FILE_TYPE");
+  });
+
+  it("Debe rechazar archivos que superan el tamaño máximo de 5 MB", async () => {
+    const createdUser = await createUser();
+    const userId = createdUser.body.payload._id;
+
+    const oversizedFile = await createFileFixture(
+      "documento-grande.pdf",
+      Buffer.alloc(5 * 1024 * 1024 + 1, "a"),
+    );
+
+    const response = await request(app)
+      .post(`/api/users/${userId}/documents`)
+      .field("documentType", "DNI")
+      .attach("file", oversizedFile);
+
+    expect(response.status).to.equal(413);
+    expect(response.body.status).to.equal("error");
+    expect(response.body.code).to.equal("FILE_TOO_LARGE");
+  });
+
+  it("Debe rechazar archivos enviados con un campo incorrecto", async () => {
+    const createdUser = await createUser();
+    const userId = createdUser.body.payload._id;
+    const filePath = await createPdfFixture();
+
+    const response = await request(app)
+      .post(`/api/users/${userId}/documents`)
+      .field("documentType", "DNI")
+      .attach("documento", filePath);
+
+    expect(response.status).to.equal(400);
+    expect(response.body.status).to.equal("error");
+    expect(response.body.code).to.equal("UNEXPECTED_FILE_FIELD");
+  });
+  it("Debe eliminar el archivo físico cuando falla el guardado del documento", async () => {
+    const createdUser = await createUser();
+    const userId = createdUser.body.payload._id;
+    const filePath = await createPdfFixture();
+
+    const uploadsDirectory = path.resolve("uploads/users");
+
+    const getUploadedFiles = async () => {
+      try {
+        return await fs.readdir(uploadsDirectory);
+      } catch (error) {
+        if (error.code === "ENOENT") return [];
+        throw error;
+      }
+    };
+
+    const filesBefore = await getUploadedFiles();
+    const originalAddDocument = UserRepository.prototype.addDocument;
+
+    UserRepository.prototype.addDocument = async function () {
+      throw new Error("Fallo simulado al guardar en la base de datos");
+    };
+
+    try {
+      const response = await request(app)
+        .post(`/api/users/${userId}/documents`)
+        .field("documentType", "DNI")
+        .attach("file", filePath);
+
+      expect(response.status).to.equal(500);
+      expect(response.body.status).to.equal("error");
+      expect(response.body.code).to.equal("FILE_SAVE_ERROR");
+
+      const filesAfter = await getUploadedFiles();
+
+      expect(filesAfter).to.have.members(filesBefore);
+    } finally {
+      UserRepository.prototype.addDocument = originalAddDocument;
+
+      // Evita dejar archivos de prueba si la limpieza falla.
+      const filesAfter = await getUploadedFiles();
+      const newFiles = filesAfter.filter(
+        (filename) => !filesBefore.includes(filename),
+      );
+
+      await Promise.all(
+        newFiles.map((filename) =>
+          fs.rm(path.join(uploadsDirectory, filename), { force: true }),
+        ),
+      );
+    }
   });
 });

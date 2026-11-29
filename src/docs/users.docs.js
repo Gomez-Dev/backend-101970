@@ -1,5 +1,6 @@
 /**
  * @swagger
+ *
  * /api/users:
  *   get:
  *     tags:
@@ -255,24 +256,71 @@
  *                   example: Documento cargado correctamente
  *                 payload:
  *                   $ref: '#/components/schemas/User'
+ *
  *       '400':
- *         description: Archivo faltante, formato no permitido, tamaño excedido o tipo de documento inválido.
+ *         description: Archivo faltante, formato no permitido, campo incorrecto o tipo de documento inválido.
  *         content:
  *           application/json:
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
+ *             examples:
+ *               FILE_REQUIRED:
+ *                 summary: Archivo obligatorio
+ *                 value:
+ *                   status: error
+ *                   code: FILE_REQUIRED
+ *                   message: Debes adjuntar un archivo
+ *               INVALID_FILE_TYPE:
+ *                 summary: Formato de archivo no permitido
+ *                 value:
+ *                   status: error
+ *                   code: INVALID_FILE_TYPE
+ *                   message: El tipo de archivo no está permitido
+ *               UNEXPECTED_FILE_FIELD:
+ *                 summary: Campo de archivo incorrecto
+ *                 value:
+ *                   status: error
+ *                   code: UNEXPECTED_FILE_FIELD
+ *                   message: El campo del archivo no es válido
+ *               INVALID_DOCUMENT_TYPE:
+ *                 summary: Tipo de documento inválido
+ *                 value:
+ *                   status: error
+ *                   code: INVALID_DOCUMENT_TYPE
+ *                   message: El tipo de documento no es válido
+ *
  *       '404':
  *         description: Usuario no encontrado.
  *         content:
  *           application/json:
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
+ *             example:
+ *               status: error
+ *               code: USER_NOT_FOUND
+ *               message: Usuario no encontrado
+ *
+ *       '413':
+ *         description: El archivo supera el tamaño máximo permitido de 5 MB.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/ErrorResponse'
+ *             example:
+ *               status: error
+ *               code: FILE_TOO_LARGE
+ *               message: El archivo supera el tamaño máximo permitido de 5 MB
+ *
  *       '500':
  *         description: Error al guardar el archivo.
  *         content:
  *           application/json:
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
+ *             example:
+ *               status: error
+ *               code: FILE_SAVE_ERROR
+ *               message: No se pudo guardar el archivo
  */
 
 export {};

@@ -46,7 +46,7 @@ export const ERROR_DICTIONARY = Object.freeze({
 
   FILE_TOO_LARGE: {
     message: "El archivo supera el tamaño máximo permitido de 5 MB",
-    statusCode: 400,
+    statusCode: 413,
   },
 
   UNEXPECTED_FILE_FIELD: {

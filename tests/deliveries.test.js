@@ -5,36 +5,52 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach } from "mocha";
+import DeliveryRepository from "../src/repositories/delivery.repository.js";
 
 const tempDirectories = [];
 const uploadedFiles = [];
 
-const createPdfFixture = async () => {
+const createFileFixture = async (filename, content) => {
   const directory = await fs.mkdtemp(
     path.join(os.tmpdir(), "shipnow-delivery-tests-"),
   );
 
   tempDirectories.push(directory);
 
-  const filePath = path.join(directory, "comprobante.pdf");
+  const filePath = path.join(directory, filename);
 
-  await fs.writeFile(filePath, "%PDF-1.4\nComprobante de prueba\n%%EOF");
+  await fs.writeFile(filePath, content);
 
   return filePath;
 };
 
-const createInvalidFileFixture = async () => {
-  const directory = await fs.mkdtemp(
-    path.join(os.tmpdir(), "shipnow-delivery-tests-"),
+const createPdfFixture = async () => {
+  return createFileFixture(
+    "comprobante.pdf",
+    "%PDF-1.4\nComprobante de prueba\n%%EOF",
   );
+};
 
-  tempDirectories.push(directory);
+const createInvalidFileFixture = async () => {
+  return createFileFixture("archivo.txt", "Archivo de texto para pruebas");
+};
 
-  const filePath = path.join(directory, "archivo.txt");
+const createOversizedFileFixture = async () => {
+  return createFileFixture(
+    "comprobante-grande.pdf",
+    Buffer.alloc(5 * 1024 * 1024 + 1, "a"),
+  );
+};
 
-  await fs.writeFile(filePath, "Archivo de texto para pruebas");
+const getUploadedFiles = async () => {
+  const uploadsDirectory = path.resolve("uploads", "deliveries");
 
-  return filePath;
+  try {
+    return await fs.readdir(uploadsDirectory);
+  } catch (error) {
+    if (error.code === "ENOENT") return [];
+    throw error;
+  }
 };
 
 afterEach(async () => {
@@ -92,7 +108,7 @@ const createDelivery = async () => {
   const orderId = await createOrder();
   const driverId = await createUser("DRIVER");
 
-  return await request(app).post("/api/deliveries").send({
+  return request(app).post("/api/deliveries").send({
     order: orderId,
     driver: driverId,
   });
@@ -254,6 +270,34 @@ describe("Pruebas funcionales de Deliveries", () => {
     expect(response.body.code).to.equal("INVALID_FILE_TYPE");
   });
 
+  it("Debe rechazar archivos que superan el tamaño máximo de 5 MB", async () => {
+    const createdDelivery = await createDelivery();
+    const deliveryId = createdDelivery.body.payload._id;
+    const filePath = await createOversizedFileFixture();
+
+    const response = await request(app)
+      .post(`/api/deliveries/${deliveryId}/receipts`)
+      .attach("file", filePath);
+
+    expect(response.status).to.equal(413);
+    expect(response.body.status).to.equal("error");
+    expect(response.body.code).to.equal("FILE_TOO_LARGE");
+  });
+
+  it("Debe rechazar archivos enviados con un campo incorrecto", async () => {
+    const createdDelivery = await createDelivery();
+    const deliveryId = createdDelivery.body.payload._id;
+    const filePath = await createPdfFixture();
+
+    const response = await request(app)
+      .post(`/api/deliveries/${deliveryId}/receipts`)
+      .attach("receipt", filePath);
+
+    expect(response.status).to.equal(400);
+    expect(response.body.status).to.equal("error");
+    expect(response.body.code).to.equal("UNEXPECTED_FILE_FIELD");
+  });
+
   it("Debe devolver 404 cuando se intenta cargar un comprobante en una entrega inexistente", async () => {
     const response = await request(app).post(
       "/api/deliveries/000000000000000000000001/receipts",
@@ -298,5 +342,34 @@ describe("Pruebas funcionales de Deliveries", () => {
 
     expect(receipts[0].originalName).to.equal("comprobante.pdf");
     expect(receipts[1].originalName).to.equal("comprobante.pdf");
+  });
+
+  it("Debe eliminar el archivo físico cuando falla el guardado del comprobante", async () => {
+    const createdDelivery = await createDelivery();
+    const deliveryId = createdDelivery.body.payload._id;
+    const filePath = await createPdfFixture();
+
+    const filesBefore = await getUploadedFiles();
+    const originalAddReceipt = DeliveryRepository.prototype.addReceipt;
+
+    DeliveryRepository.prototype.addReceipt = async function () {
+      throw new Error("Fallo simulado al guardar el comprobante");
+    };
+
+    try {
+      const response = await request(app)
+        .post(`/api/deliveries/${deliveryId}/receipts`)
+        .attach("file", filePath);
+
+      expect(response.status).to.equal(500);
+      expect(response.body.status).to.equal("error");
+      expect(response.body.code).to.equal("FILE_SAVE_ERROR");
+
+      const filesAfter = await getUploadedFiles();
+
+      expect(filesAfter).to.have.members(filesBefore);
+    } finally {
+      DeliveryRepository.prototype.addReceipt = originalAddReceipt;
+    }
   });
 });
