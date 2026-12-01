@@ -1,8 +1,26 @@
 import Product from "../models/product.model.js";
 
 class ProductRepository {
-  async getAll() {
-    return await Product.find().select("-__v");
+  async getAll(page = 1, limit = 10) {
+    const skip = (page - 1) * limit;
+    const filter = { stock: { $gt: 0 } };
+
+    const [products, total] = await Promise.all([
+      Product.find(filter)
+        .select("-__v")
+        .sort({ createdAt: -1, _id: -1 })
+        .skip(skip)
+        .limit(limit),
+      Product.countDocuments(filter),
+    ]);
+
+    return {
+      products,
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit),
+    };
   }
 
   async getById(id) {

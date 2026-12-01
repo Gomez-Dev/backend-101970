@@ -54,8 +54,13 @@ const validUser = {
   password: "Password123",
 };
 
-const createUser = async () => {
-  return request(app).post("/api/users").send(validUser);
+const createUser = async (email = validUser.email) => {
+  return request(app)
+    .post("/api/users")
+    .send({
+      ...validUser,
+      email,
+    });
 };
 
 describe("Pruebas funcionales de Users", () => {
@@ -69,7 +74,9 @@ describe("Pruebas funcionales de Users", () => {
     expect(response.body.payload).not.to.have.property("password");
   });
 
-  it("Debe obtener el listado de usuarios", async () => {
+  // Pruebas de listado y paginación
+
+  it("Debe obtener el listado de usuarios con paginación predeterminada", async () => {
     await createUser();
 
     const response = await request(app).get("/api/users");
@@ -79,6 +86,64 @@ describe("Pruebas funcionales de Users", () => {
     expect(response.body.payload).to.be.an("array");
     expect(response.body.payload).to.have.lengthOf(1);
     expect(response.body.payload[0]).not.to.have.property("password");
+
+    expect(response.body.pagination).to.deep.equal({
+      total: 1,
+      page: 1,
+      limit: 10,
+      totalPages: 1,
+    });
+  });
+
+  it("Debe limitar la cantidad de usuarios por página", async () => {
+    await createUser("juan1@test.com");
+    await createUser("juan2@test.com");
+    await createUser("juan3@test.com");
+
+    const response = await request(app).get("/api/users?page=1&limit=2");
+
+    expect(response.status).to.equal(200);
+    expect(response.body.status).to.equal("success");
+    expect(response.body.payload).to.be.an("array");
+    expect(response.body.payload).to.have.lengthOf(2);
+    expect(response.body.pagination.total).to.equal(3);
+    expect(response.body.pagination.page).to.equal(1);
+    expect(response.body.pagination.limit).to.equal(2);
+    expect(response.body.pagination.totalPages).to.equal(2);
+  });
+
+  it("Debe obtener los usuarios restantes en la segunda página", async () => {
+    await createUser("juan1@test.com");
+    await createUser("juan2@test.com");
+    await createUser("juan3@test.com");
+
+    const response = await request(app).get("/api/users?page=2&limit=2");
+
+    expect(response.status).to.equal(200);
+    expect(response.body.status).to.equal("success");
+    expect(response.body.payload).to.be.an("array");
+    expect(response.body.payload).to.have.lengthOf(1);
+    expect(response.body.pagination.total).to.equal(3);
+    expect(response.body.pagination.page).to.equal(2);
+    expect(response.body.pagination.limit).to.equal(2);
+    expect(response.body.pagination.totalPages).to.equal(2);
+  });
+
+  it("Debe utilizar valores predeterminados cuando los parámetros son inválidos", async () => {
+    await createUser();
+
+    const response = await request(app).get("/api/users?page=-1&limit=abc");
+
+    expect(response.status).to.equal(200);
+    expect(response.body.pagination.page).to.equal(1);
+    expect(response.body.pagination.limit).to.equal(10);
+  });
+
+  it("No debe permitir un límite superior a 100 usuarios", async () => {
+    const response = await request(app).get("/api/users?page=1&limit=500");
+
+    expect(response.status).to.equal(200);
+    expect(response.body.pagination.limit).to.equal(100);
   });
 
   it("Debe obtener un usuario por su ID", async () => {
@@ -268,6 +333,7 @@ describe("Pruebas funcionales de Users", () => {
     expect(response.body.status).to.equal("error");
     expect(response.body.code).to.equal("UNEXPECTED_FILE_FIELD");
   });
+
   it("Debe eliminar el archivo físico cuando falla el guardado del documento", async () => {
     const createdUser = await createUser();
     const userId = createdUser.body.payload._id;
@@ -307,7 +373,6 @@ describe("Pruebas funcionales de Users", () => {
     } finally {
       UserRepository.prototype.addDocument = originalAddDocument;
 
-      // Evita dejar archivos de prueba si la limpieza falla.
       const filesAfter = await getUploadedFiles();
       const newFiles = filesAfter.filter(
         (filename) => !filesBefore.includes(filename),

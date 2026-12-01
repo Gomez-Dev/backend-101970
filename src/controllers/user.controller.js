@@ -8,11 +8,28 @@ class UserController {
   }
 
   getUsers = async (req, res) => {
-    const users = await this.userService.getAll();
+    const requestedPage = Number.parseInt(req.query.page, 10);
+    const requestedLimit = Number.parseInt(req.query.limit, 10);
+
+    const page =
+      Number.isInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
+
+    const limit =
+      Number.isInteger(requestedLimit) && requestedLimit > 0
+        ? Math.min(requestedLimit, 100)
+        : 10;
+
+    const result = await this.userService.getAll(page, limit);
 
     res.status(200).json({
       status: "success",
-      payload: users,
+      payload: result.users,
+      pagination: {
+        total: result.total,
+        page: result.page,
+        limit: result.limit,
+        totalPages: result.totalPages,
+      },
     });
   };
 

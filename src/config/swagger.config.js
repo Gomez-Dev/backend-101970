@@ -11,8 +11,8 @@ const options = {
     },
     servers: [
       {
-        url: "http://localhost:3000",
-        description: "Servidor local de desarrollo",
+        url: "/",
+        description: "Servidor actual de la API",
       },
     ],
     tags: [
@@ -22,6 +22,7 @@ const options = {
       { name: "Deliveries", description: "Gestión de entregas" },
       { name: "Mocks", description: "Generación de datos de prueba" },
       { name: "Logger", description: "Validación del sistema de logging" },
+      { name: "Health", description: "Estado y disponibilidad de la API" },
     ],
     components: {
       schemas: {},

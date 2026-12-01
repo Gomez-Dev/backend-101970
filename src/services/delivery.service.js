@@ -5,8 +5,8 @@ class DeliveryService {
     this.deliveryRepository = new DeliveryRepository();
   }
 
-  async getAll() {
-    return await this.deliveryRepository.getAll();
+  async getAll(page = 1, limit = 10) {
+    return await this.deliveryRepository.getAll(page, limit);
   }
 
   async create(data) {

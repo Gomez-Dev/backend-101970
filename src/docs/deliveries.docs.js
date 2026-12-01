@@ -4,8 +4,26 @@
  *   get:
  *     tags:
  *       - Deliveries
- *     summary: Listar todas las entregas
- *     description: Devuelve todas las entregas registradas en la base de datos.
+ *     summary: Listar entregas paginadas
+ *     description: Devuelve las entregas registradas mediante paginación. El límite predeterminado es de 10 entregas y el máximo permitido es de 100.
+ *     parameters:
+ *       - in: query
+ *         name: page
+ *         required: false
+ *         description: Número de página solicitada.
+ *         schema:
+ *           type: integer
+ *           minimum: 1
+ *           default: 1
+ *       - in: query
+ *         name: limit
+ *         required: false
+ *         description: Cantidad de entregas por página. El máximo permitido es 100.
+ *         schema:
+ *           type: integer
+ *           minimum: 1
+ *           maximum: 100
+ *           default: 10
  *     responses:
  *       '200':
  *         description: Entregas obtenidas correctamente.
@@ -16,6 +34,7 @@
  *               required:
  *                 - status
  *                 - payload
+ *                 - pagination
  *               properties:
  *                 status:
  *                   type: string
@@ -24,6 +43,30 @@
  *                   type: array
  *                   items:
  *                     $ref: '#/components/schemas/Delivery'
+ *                 pagination:
+ *                   type: object
+ *                   required:
+ *                     - total
+ *                     - page
+ *                     - limit
+ *                     - totalPages
+ *                   properties:
+ *                     total:
+ *                       type: integer
+ *                       description: Cantidad total de entregas registradas.
+ *                       example: 25
+ *                     page:
+ *                       type: integer
+ *                       description: Página actual.
+ *                       example: 1
+ *                     limit:
+ *                       type: integer
+ *                       description: Cantidad de entregas por página.
+ *                       example: 10
+ *                     totalPages:
+ *                       type: integer
+ *                       description: Cantidad total de páginas disponibles.
+ *                       example: 3
  *       '500':
  *         description: Error interno al consultar las entregas.
  *         content:

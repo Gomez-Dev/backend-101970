@@ -6,8 +6,8 @@ class OrderService {
     this.orderRepository = new OrderRepository();
   }
 
-  async getAll() {
-    return await this.orderRepository.getAll();
+  async getAll(page = 1, limit = 10) {
+    return await this.orderRepository.getAll(page, limit);
   }
 
   async getById(id) {

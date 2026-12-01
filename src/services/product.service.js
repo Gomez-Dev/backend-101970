@@ -7,10 +7,8 @@ class ProductService {
     this.productRepository = new ProductRepository();
   }
 
-  async getAllProducts() {
-    const products = await this.productRepository.getAll();
-
-    return products.filter((product) => product.stock > 0);
+  async getAllProducts(page = 1, limit = 10) {
+    return await this.productRepository.getAll(page, limit);
   }
 
   async getProductById(id) {

@@ -32,15 +32,13 @@ const logFormat = winston.format.combine(
   }),
 );
 
-const isProduction = config.nodeEnv === "production";
-
 const logger = winston.createLogger({
   levels: customLevels.levels,
-  level: isProduction ? "info" : "debug",
+  level: config.logLevel,
   format: logFormat,
   transports: [
     new winston.transports.Console({
-      level: isProduction ? "info" : "debug",
+      level: config.logLevel,
       format: winston.format.combine(
         winston.format.colorize({ all: true }),
         logFormat,
@@ -52,7 +50,7 @@ const logger = winston.createLogger({
       datePattern: "YYYY-MM-DD",
       maxSize: "10m",
       maxFiles: "14d",
-      level: "debug",
+      level: config.logLevel,
     }),
 
     new winston.transports.File({

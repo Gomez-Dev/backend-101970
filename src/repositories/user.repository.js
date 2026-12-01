@@ -1,8 +1,21 @@
 import User from "../models/user.model.js";
 
 class UserRepository {
-  async getAll() {
-    return await User.find().select("-password -__v");
+  async getAll(page = 1, limit = 10) {
+    const skip = (page - 1) * limit;
+
+    const [users, total] = await Promise.all([
+      User.find().select("-password -__v").skip(skip).limit(limit),
+      User.countDocuments(),
+    ]);
+
+    return {
+      users,
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit),
+    };
   }
 
   async getById(id) {

@@ -4,11 +4,12 @@ import app from "../src/app.js";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterEach } from "mocha";
+import { afterEach, beforeEach } from "mocha";
 import DeliveryRepository from "../src/repositories/delivery.repository.js";
 
 const tempDirectories = [];
 const uploadedFiles = [];
+let userCounter = 0;
 
 const createFileFixture = async (filename, content) => {
   const directory = await fs.mkdtemp(
@@ -53,6 +54,10 @@ const getUploadedFiles = async () => {
   }
 };
 
+beforeEach(() => {
+  userCounter = 0;
+});
+
 afterEach(async () => {
   for (const filePath of uploadedFiles) {
     await fs.rm(filePath, { force: true });
@@ -68,12 +73,14 @@ afterEach(async () => {
 });
 
 const createUser = async (role = "CUSTOMER") => {
+  userCounter++;
+
   const response = await request(app)
     .post("/api/users")
     .send({
       firstName: "Juan",
       lastName: "Pérez",
-      email: `juan.${role.toLowerCase()}@test.com`,
+      email: `juan.${role.toLowerCase()}.${userCounter}@test.com`,
       password: "Password123",
       role,
     });
@@ -125,7 +132,7 @@ describe("Pruebas funcionales de Deliveries", () => {
     expect(response.body.payload.driver).to.exist;
   });
 
-  it("Debe obtener el listado de entregas", async () => {
+  it("Debe obtener el listado de entregas con paginación predeterminada", async () => {
     await createDelivery();
 
     const response = await request(app).get("/api/deliveries");
@@ -134,6 +141,66 @@ describe("Pruebas funcionales de Deliveries", () => {
     expect(response.body.status).to.equal("success");
     expect(response.body.payload).to.be.an("array");
     expect(response.body.payload).to.have.lengthOf(1);
+
+    expect(response.body.pagination).to.deep.equal({
+      total: 1,
+      page: 1,
+      limit: 10,
+      totalPages: 1,
+    });
+  });
+
+  it("Debe obtener una página de entregas respetando el límite solicitado", async () => {
+    await createDelivery();
+    await createDelivery();
+    await createDelivery();
+
+    const response = await request(app).get("/api/deliveries?page=1&limit=2");
+
+    expect(response.status).to.equal(200);
+    expect(response.body.payload).to.have.lengthOf(2);
+    expect(response.body.pagination).to.deep.equal({
+      total: 3,
+      page: 1,
+      limit: 2,
+      totalPages: 2,
+    });
+  });
+
+  it("Debe obtener correctamente la segunda página de entregas", async () => {
+    await createDelivery();
+    await createDelivery();
+    await createDelivery();
+
+    const response = await request(app).get("/api/deliveries?page=2&limit=2");
+
+    expect(response.status).to.equal(200);
+    expect(response.body.payload).to.have.lengthOf(1);
+    expect(response.body.pagination).to.deep.equal({
+      total: 3,
+      page: 2,
+      limit: 2,
+      totalPages: 2,
+    });
+  });
+
+  it("Debe utilizar los valores predeterminados cuando los parámetros son inválidos", async () => {
+    await createDelivery();
+
+    const response = await request(app).get(
+      "/api/deliveries?page=-1&limit=abc",
+    );
+
+    expect(response.status).to.equal(200);
+    expect(response.body.pagination.page).to.equal(1);
+    expect(response.body.pagination.limit).to.equal(10);
+  });
+
+  it("No debe permitir un límite superior a 100 entregas", async () => {
+    const response = await request(app).get("/api/deliveries?page=1&limit=500");
+
+    expect(response.status).to.equal(200);
+    expect(response.body.pagination.limit).to.equal(100);
   });
 
   it("Debe asignar los valores predeterminados", async () => {
@@ -216,6 +283,13 @@ describe("Pruebas funcionales de Deliveries", () => {
     expect(response.status).to.equal(200);
     expect(response.body.status).to.equal("success");
     expect(response.body.payload).to.be.an("array").that.is.empty;
+
+    expect(response.body.pagination).to.deep.equal({
+      total: 0,
+      page: 1,
+      limit: 10,
+      totalPages: 0,
+    });
   });
 
   // Pruebas de carga de comprobantes

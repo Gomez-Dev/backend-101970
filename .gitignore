@@ -1,13 +1,19 @@
+
 # Dependencias
 node_modules/
 
-# Variables de entorno
+# Variables de entorno reales
 .env
 .env.test
+.env.production
 
 # Logs generados por Winston
-logs/*.log
-logs/*.json
+logs/
 
 # Archivos subidos por los usuarios
 uploads/
+
+# Archivos de cobertura y temporales
+coverage/
+*.tmp
+*.log

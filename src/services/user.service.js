@@ -6,8 +6,8 @@ class UserService {
     this.userRepository = new UserRepository();
   }
 
-  async getAll() {
-    return await this.userRepository.getAll();
+  async getAll(page = 1, limit = 10) {
+    return await this.userRepository.getAll(page, limit);
   }
 
   async getById(id) {

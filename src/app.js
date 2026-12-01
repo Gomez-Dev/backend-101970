@@ -1,6 +1,8 @@
 import express from "express";
 import swaggerUi from "swagger-ui-express";
 
+import { config } from "./config/env.config.js";
+
 import productsRouter from "./routes/products.js";
 import usersRouter from "./routes/users.js";
 import mockRouter from "./routes/mocks.js";
@@ -15,16 +17,43 @@ const app = express();
 
 app.use(express.json());
 
+// Health Check
+app.get("/health", (req, res) => {
+  res.status(200).json({
+    status: "ok",
+    environment: config.nodeEnv,
+    uptime: Math.floor(process.uptime()),
+    timestamp: new Date().toISOString(),
+  });
+});
+
+// Ocultar documentación de endpoints internos en producción
+if (config.nodeEnv === "production") {
+  for (const path of Object.keys(swaggerSpec.paths ?? {})) {
+    if (path.startsWith("/api/mocks") || path.startsWith("/loggerTest")) {
+      delete swaggerSpec.paths[path];
+    }
+  }
+
+  swaggerSpec.tags = (swaggerSpec.tags ?? []).filter(
+    (tag) => !["Mocks", "Logger"].includes(tag.name),
+  );
+}
+
 // Documentación Swagger
 app.use("/api/docs", swaggerUi.serve, swaggerUi.setup(swaggerSpec));
 
-// Rutas de la API
+// Rutas principales de la API
 app.use("/api/products", productsRouter);
 app.use("/api/users", usersRouter);
-app.use("/api/mocks", mockRouter);
 app.use("/api/orders", ordersRouter);
 app.use("/api/deliveries", deliveriesRouter);
-app.use("/loggerTest", loggerRouter);
+
+// Rutas disponibles solamente fuera de producción
+if (config.nodeEnv !== "production") {
+  app.use("/api/mocks", mockRouter);
+  app.use("/loggerTest", loggerRouter);
+}
 
 // Middleware para rutas inexistentes
 app.use((req, res, next) => {
@@ -35,7 +64,7 @@ app.use((req, res, next) => {
   });
 });
 
-// Middleware global de errores: siempre al final
+// Middleware global de errores
 app.use(errorMiddleware);
 
 export default app;

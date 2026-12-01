@@ -2,13 +2,19 @@ import { expect } from "chai";
 import request from "supertest";
 import app from "../src/app.js";
 
+let customerCounter = 0;
+
 const createCustomer = async () => {
-  const response = await request(app).post("/api/users").send({
-    firstName: "Juan",
-    lastName: "Pérez",
-    email: "juan.orders@test.com",
-    password: "Password123",
-  });
+  customerCounter++;
+
+  const response = await request(app)
+    .post("/api/users")
+    .send({
+      firstName: "Juan",
+      lastName: "Pérez",
+      email: `juan.orders.${customerCounter}@test.com`,
+      password: "Password123",
+    });
 
   return response.body.payload._id;
 };
@@ -35,6 +41,10 @@ const createOrder = async () => {
 };
 
 describe("Pruebas funcionales de Orders", () => {
+  beforeEach(() => {
+    customerCounter = 0;
+  });
+
   it("Debe crear un pedido correctamente", async () => {
     const response = await createOrder();
 
@@ -44,7 +54,7 @@ describe("Pruebas funcionales de Orders", () => {
     expect(response.body.payload.customer).to.exist;
   });
 
-  it("Debe obtener el listado de pedidos", async () => {
+  it("Debe obtener el listado de pedidos con paginación predeterminada", async () => {
     await createOrder();
 
     const response = await request(app).get("/api/orders");
@@ -53,6 +63,64 @@ describe("Pruebas funcionales de Orders", () => {
     expect(response.body.status).to.equal("success");
     expect(response.body.payload).to.be.an("array");
     expect(response.body.payload).to.have.lengthOf(1);
+
+    expect(response.body.pagination).to.deep.equal({
+      total: 1,
+      page: 1,
+      limit: 10,
+      totalPages: 1,
+    });
+  });
+
+  it("Debe obtener una página de pedidos respetando el límite solicitado", async () => {
+    await createOrder();
+    await createOrder();
+    await createOrder();
+
+    const response = await request(app).get("/api/orders?page=1&limit=2");
+
+    expect(response.status).to.equal(200);
+    expect(response.body.payload).to.have.lengthOf(2);
+    expect(response.body.pagination).to.deep.equal({
+      total: 3,
+      page: 1,
+      limit: 2,
+      totalPages: 2,
+    });
+  });
+
+  it("Debe obtener correctamente la segunda página de pedidos", async () => {
+    await createOrder();
+    await createOrder();
+    await createOrder();
+
+    const response = await request(app).get("/api/orders?page=2&limit=2");
+
+    expect(response.status).to.equal(200);
+    expect(response.body.payload).to.have.lengthOf(1);
+    expect(response.body.pagination).to.deep.equal({
+      total: 3,
+      page: 2,
+      limit: 2,
+      totalPages: 2,
+    });
+  });
+
+  it("Debe utilizar los valores predeterminados cuando los parámetros son inválidos", async () => {
+    await createOrder();
+
+    const response = await request(app).get("/api/orders?page=-1&limit=abc");
+
+    expect(response.status).to.equal(200);
+    expect(response.body.pagination.page).to.equal(1);
+    expect(response.body.pagination.limit).to.equal(10);
+  });
+
+  it("No debe permitir un límite superior a 100 pedidos", async () => {
+    const response = await request(app).get("/api/orders?page=1&limit=500");
+
+    expect(response.status).to.equal(200);
+    expect(response.body.pagination.limit).to.equal(100);
   });
 
   it("Debe obtener un pedido por su ID", async () => {

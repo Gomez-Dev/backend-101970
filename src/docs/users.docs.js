@@ -6,7 +6,25 @@
  *     tags:
  *       - Users
  *     summary: Listar usuarios
- *     description: Obtiene todos los usuarios registrados.
+ *     description: Obtiene los usuarios registrados mediante paginación. El límite predeterminado es de 10 usuarios y el máximo permitido es de 100.
+ *     parameters:
+ *       - in: query
+ *         name: page
+ *         required: false
+ *         description: Número de página solicitada.
+ *         schema:
+ *           type: integer
+ *           minimum: 1
+ *           default: 1
+ *       - in: query
+ *         name: limit
+ *         required: false
+ *         description: Cantidad de usuarios por página. El máximo permitido es 100.
+ *         schema:
+ *           type: integer
+ *           minimum: 1
+ *           maximum: 100
+ *           default: 10
  *     responses:
  *       '200':
  *         description: Usuarios obtenidos correctamente.
@@ -17,6 +35,7 @@
  *               required:
  *                 - status
  *                 - payload
+ *                 - pagination
  *               properties:
  *                 status:
  *                   type: string
@@ -25,6 +44,30 @@
  *                   type: array
  *                   items:
  *                     $ref: '#/components/schemas/User'
+ *                 pagination:
+ *                   type: object
+ *                   required:
+ *                     - total
+ *                     - page
+ *                     - limit
+ *                     - totalPages
+ *                   properties:
+ *                     total:
+ *                       type: integer
+ *                       description: Cantidad total de usuarios registrados.
+ *                       example: 25
+ *                     page:
+ *                       type: integer
+ *                       description: Página actual.
+ *                       example: 1
+ *                     limit:
+ *                       type: integer
+ *                       description: Cantidad de usuarios por página.
+ *                       example: 10
+ *                     totalPages:
+ *                       type: integer
+ *                       description: Cantidad total de páginas disponibles.
+ *                       example: 3
  *       '500':
  *         description: Error interno del servidor.
  *         content:

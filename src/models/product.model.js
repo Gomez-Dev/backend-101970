@@ -38,6 +38,18 @@ const productSchema = new mongoose.Schema(
   },
 );
 
+// Índice parcial para optimizar el listado de productos disponibles.
+productSchema.index(
+  { createdAt: -1, _id: -1 },
+  {
+    partialFilterExpression: {
+      stock: { $gt: 0 },
+    },
+  },
+);
+
+productSchema.index({ createdAt: -1, _id: -1 });
+
 const Product = mongoose.model("Product", productSchema);
 
 export default Product;

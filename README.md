@@ -13,6 +13,7 @@ API REST desarrollada con Node.js, Express y MongoDB para gestionar usuarios, pr
 - Winston
 - Swagger / OpenAPI
 - Multer
+- Docker
 - Postman
 
 ## Arquitectura
@@ -29,7 +30,7 @@ API REST desarrollada con Node.js, Express y MongoDB para gestionar usuarios, pr
 - **Docs:** contiene la documentación OpenAPI de los endpoints y esquemas.
 - **Middlewares:** contiene los middlewares de validación y procesamiento de solicitudes, incluida la carga de archivos.
 
-## Instalación y ejecución
+## Instalación y ejecución local
 
 ### Requisitos previos
 
@@ -63,6 +64,7 @@ El archivo `.env` debe contener:
 PORT=3000
 MONGODB_URI=mongodb://127.0.0.1:27017/shipnow
 NODE_ENV=development
+LOG_LEVEL=debug
 ```
 
 La aplicación utiliza la base de datos `shipnow` para el entorno de desarrollo.
@@ -87,6 +89,39 @@ Para ejecutar la aplicación sin el modo de desarrollo:
 npm start
 ```
 
+## Configuración de entornos
+
+El proyecto contempla tres entornos de ejecución:
+
+| Entorno    | NODE_ENV      | LOG_LEVEL |
+| ---------- | ------------- | --------- |
+| Desarrollo | `development` | `debug`   |
+| Testing    | `test`        | `error`   |
+| Producción | `production`  | `info`    |
+
+Los archivos de ejemplo disponibles son:
+
+- `.env.example`
+- `.env.test.example`
+- `.env.production.example`
+
+Cada entorno utiliza su propia configuración y puede conectarse a una base de datos independiente.
+
+Las variables requeridas son:
+
+| Variable      | Descripción                   |
+| ------------- | ----------------------------- |
+| `PORT`        | Puerto de ejecución de la API |
+| `MONGODB_URI` | Cadena de conexión a MongoDB  |
+| `NODE_ENV`    | Entorno de ejecución          |
+| `LOG_LEVEL`   | Nivel mínimo de logging       |
+
+La configuración se centraliza en `src/config/env.config.js`.
+
+Al iniciar la aplicación se validan las variables obligatorias, el entorno, el nivel de logging y el puerto. Si falta una variable requerida o su valor es inválido, la aplicación no inicia.
+
+Los archivos `.env` reales no deben subirse al repositorio ni incluirse dentro de las imágenes Docker.
+
 ## Documentación interactiva con Swagger
 
 La documentación de la API se encuentra en:
@@ -95,9 +130,37 @@ http://localhost:3000/api/docs
 
 Swagger UI permite consultar los métodos HTTP, las rutas, los parámetros, los cuerpos de las solicitudes, las respuestas y los esquemas reutilizables.
 
-La documentación incluye los módulos Users, Products, Orders, Deliveries, Mocks y Logger, además de esquemas reutilizables para usuarios, productos, pedidos, entregas, artículos de pedido y respuestas de éxito y error.
+La documentación incluye los módulos Users, Products, Orders, Deliveries, Mocks, Logger y Health, además de esquemas reutilizables para usuarios, productos, pedidos, entregas, artículos de pedido y respuestas de éxito y error.
 
-También documenta los endpoints de carga de archivos mediante `multipart/form-data`.
+También documenta los endpoints de carga de archivos mediante `multipart/form-data` y los parámetros de paginación de los listados correspondientes.
+
+## Health Check
+
+La API dispone de un endpoint para consultar su estado:
+
+```http
+GET /health
+```
+
+Ejemplo de respuesta:
+
+```json
+{
+  "status": "ok",
+  "environment": "development",
+  "uptime": 125,
+  "timestamp": "2026-11-30T13:03:22.388Z"
+}
+```
+
+Los campos devueltos son:
+
+- `status`: estado de respuesta de la API.
+- `environment`: entorno de ejecución.
+- `uptime`: tiempo de actividad expresado en segundos.
+- `timestamp`: fecha y hora de la consulta.
+
+El endpoint no expone credenciales, cadenas de conexión ni información sensible.
 
 ## Endpoints
 
@@ -112,6 +175,20 @@ También documenta los endpoints de carga de archivos mediante `multipart/form-d
 | DELETE | `/api/users/:id`           | Eliminar un usuario            |
 | POST   | `/api/users/:id/documents` | Cargar un documento de usuario |
 
+El listado de usuarios admite paginación mediante los parámetros `page` y `limit`.
+
+Ejemplo:
+
+```http
+GET /api/users?page=1&limit=10
+```
+
+Valores predeterminados:
+
+- `page`: 1.
+- `limit`: 10.
+- Límite máximo: 100 usuarios por página.
+
 ### Productos — `/api/products`
 
 | Método | Ruta                | Acción                     |
@@ -121,6 +198,20 @@ También documenta los endpoints de carga de archivos mediante `multipart/form-d
 | GET    | `/api/products/:id` | Obtener un producto por ID |
 | PUT    | `/api/products/:id` | Actualizar un producto     |
 | DELETE | `/api/products/:id` | Eliminar un producto       |
+
+El listado devuelve únicamente productos cuyo stock es mayor que cero y admite paginación.
+
+Ejemplo:
+
+```http
+GET /api/products?page=1&limit=10
+```
+
+Valores predeterminados:
+
+- `page`: 1.
+- `limit`: 10.
+- Límite máximo: 100 productos por página.
 
 Ejemplo de creación de un producto:
 
@@ -144,6 +235,20 @@ El servicio determina automáticamente el estado del producto según su stock.
 | GET    | `/api/orders/:id` | Obtener un pedido por ID |
 | PUT    | `/api/orders/:id` | Actualizar un pedido     |
 
+El listado admite paginación mediante `page` y `limit`.
+
+Ejemplo:
+
+```http
+GET /api/orders?page=1&limit=10
+```
+
+Valores predeterminados:
+
+- `page`: 1.
+- `limit`: 10.
+- Límite máximo: 100 pedidos por página.
+
 Los pedidos contienen información del cliente, artículos, dirección de entrega, total, estado y prioridad.
 
 ### Entregas — `/api/deliveries`
@@ -153,6 +258,8 @@ Los pedidos contienen información del cliente, artículos, dirección de entreg
 | GET    | `/api/deliveries`              | Listar entregas                  |
 | POST   | `/api/deliveries`              | Crear una entrega                |
 | POST   | `/api/deliveries/:id/receipts` | Cargar un comprobante de entrega |
+
+El listado admite paginación mediante `page` y `limit`, con un valor predeterminado de 10 y un máximo de 100 entregas por página.
 
 Las entregas relacionan un pedido con un conductor y contemplan estados y prioridades definidos mediante constantes.
 
@@ -244,7 +351,7 @@ La configuración de Multer se encuentra centralizada en `src/config/multer.conf
 
 Los directorios de almacenamiento se crean automáticamente cuando se realiza una carga y no necesitan estar incluidos previamente en el repositorio.
 
-La carpeta `uploads/` está excluida del repositorio mediante `.gitignore`, evitando subir archivos cargados por los usuarios a GitHub.
+La carpeta `uploads/` está excluida del repositorio mediante `.gitignore`.
 
 ### Validaciones de carga
 
@@ -263,12 +370,12 @@ Los errores de carga se integran con el sistema centralizado de manejo de errore
 
 Entre los códigos específicos de carga se encuentran:
 
-- `FILE_REQUIRED`: no se adjuntó un archivo.
-- `INVALID_FILE_TYPE`: el formato del archivo no está permitido.
-- `FILE_TOO_LARGE`: el archivo supera el tamaño máximo.
-- `UNEXPECTED_FILE_FIELD`: se utilizó un campo de archivo incorrecto.
-- `INVALID_DOCUMENT_TYPE`: el tipo de documento no es válido.
-- `FILE_SAVE_ERROR`: ocurrió un error durante el almacenamiento o la persistencia del archivo.
+- `FILE_REQUIRED`
+- `INVALID_FILE_TYPE`
+- `FILE_TOO_LARGE`
+- `UNEXPECTED_FILE_FIELD`
+- `INVALID_DOCUMENT_TYPE`
+- `FILE_SAVE_ERROR`
 
 ## Mocks — `/api/mocks`
 
@@ -286,6 +393,8 @@ El parámetro `qty` es opcional, tiene un valor predeterminado de `1` y admite c
 
 Las cantidades inválidas o superiores al máximo permitido generan una respuesta HTTP `400`.
 
+**Disponibilidad:** estos endpoints están habilitados únicamente en los entornos de desarrollo y testing. En producción se encuentran deshabilitados.
+
 ## Logger — `/loggerTest`
 
 El endpoint `GET /loggerTest` permite validar el sistema de logging de Winston.
@@ -299,6 +408,8 @@ Para probarlo:
 http://localhost:3000/loggerTest
 
 También puede ejecutarse desde Postman mediante el método GET.
+
+**Disponibilidad:** este endpoint está habilitado únicamente en los entornos de desarrollo y testing. En producción se encuentra deshabilitado.
 
 ## Manejo de errores
 
@@ -354,9 +465,11 @@ Las pruebas están organizadas dentro de la carpeta `tests/`, separadas por recu
 tests/
 ├── app.test.js
 ├── deliveries.test.js
+├── health.test.js
 ├── logger.test.js
 ├── mocks.test.js
 ├── orders.test.js
+├── products.test.js
 ├── setup.js
 ├── swagger.test.js
 └── users.test.js
@@ -377,14 +490,13 @@ Desde Git Bash, ejecutar:
 cp .env.test.example .env.test
 ```
 
-En Windows también puede copiarse manualmente el archivo `.env.test.example` y renombrar la copia como `.env.test`.
-
 El archivo `.env.test` debe contener:
 
 ```env
 PORT=3001
 MONGODB_URI=mongodb://127.0.0.1:27017/shipnow_test
 NODE_ENV=test
+LOG_LEVEL=error
 ```
 
 La base de datos `shipnow_test` es independiente de la base de desarrollo `shipnow`.
@@ -396,8 +508,6 @@ El archivo `tests/setup.js` se encarga de:
 - Cerrar la conexión al finalizar la ejecución.
 
 La limpieza automática permite ejecutar las pruebas repetidamente sin necesitar una limpieza manual de la base de datos.
-
-Los archivos `.env` y `.env.test` no deben subirse al repositorio. Se proporcionan `.env.example` y `.env.test.example` como archivos de referencia.
 
 ### Ejecutar las pruebas
 
@@ -418,14 +528,16 @@ Es necesario que MongoDB esté iniciado y que el archivo `.env.test` esté corre
 Las pruebas funcionales contemplan:
 
 - **Aplicación:** verificación de respuestas HTTP `404` para rutas inexistentes.
-- **Users:** creación, consulta, actualización, eliminación, validaciones y carga de documentos.
+- **Users:** creación, consulta, actualización, eliminación, paginación, validaciones y carga de documentos.
+- **Products:** operaciones CRUD, listado paginado y validaciones.
 - **Orders:** creación, listado, consulta por ID, actualización de estado y validaciones.
-- **Deliveries:** creación, listado, valores predeterminados, validaciones y carga de comprobantes.
+- **Deliveries:** creación, listado paginado, valores predeterminados, validaciones y carga de comprobantes.
 - **Mocks:** generación de usuarios y pedidos, validación de cantidades y persistencia mediante seed.
 - **Logger:** verificación del endpoint y del manejo de rutas inexistentes.
+- **Health Check:** verificación del estado de la API, entorno, uptime y timestamp.
 - **Swagger:** generación de la especificación OpenAPI, presencia de los endpoints documentados y acceso HTTP a Swagger UI.
 
-Los escenarios de carga de archivos cubiertos por las pruebas actuales incluyen:
+Los escenarios de carga de archivos incluyen:
 
 - Carga correcta de documentos y comprobantes.
 - Rechazo de solicitudes sin archivos.
@@ -433,8 +545,9 @@ Los escenarios de carga de archivos cubiertos por las pruebas actuales incluyen:
 - Rechazo de tipos de documento inválidos.
 - Rechazo de comprobantes asociados a entregas inexistentes.
 - Asociación de múltiples comprobantes a una misma entrega.
+- Limpieza del archivo físico cuando falla la persistencia.
 
-**Última ejecución de referencia: 52 pruebas aprobadas.**
+**Última ejecución de referencia: 80 pruebas aprobadas.**
 
 ## Logging con Winston
 
@@ -442,15 +555,19 @@ Winston registra eventos con fecha, hora y nivel.
 
 Los niveles configurados son `debug`, `http`, `info`, `warning`, `error` y `fatal`.
 
-- **Desarrollo:** la consola muestra desde `debug`.
-- **Producción:** la consola muestra desde `info`.
+El nivel mínimo se configura mediante la variable `LOG_LEVEL`.
+
+- **Desarrollo:** `debug`.
+- **Testing:** `error`.
+- **Producción:** `info`.
+
+Los archivos generados incluyen:
+
 - `logs/application-AAAA-MM-DD.log`: registros generales con rotación diaria.
-- `logs/error.log`: registros de nivel `error` y `fatal`.
+- `logs/error.log`: registros de nivel `error` y superiores.
 - `logs/error-AAAA-MM-DD.log`: historial rotativo de errores.
 
-Los archivos de logs generados se excluyen de Git mediante `.gitignore`.
-
-El sistema también registra eventos relacionados con la carga de archivos, incluyendo cargas exitosas, errores, intentos de carga de formatos no permitidos y asociación de comprobantes a entregas.
+Los archivos de logs generados se excluyen de Git mediante `.gitignore` y de la imagen Docker mediante `.dockerignore`.
 
 ## Modelos, relaciones y constantes
 
@@ -463,6 +580,142 @@ Los roles, estados y prioridades están centralizados en `src/constants/index.js
 - Los comprobantes se asocian al modelo de entrega.
 - Los estados y prioridades se definen mediante constantes para mantener valores consistentes en la aplicación.
 
+## Docker
+
+El proyecto incorpora Docker para construir y ejecutar la API dentro de un contenedor independiente.
+
+La imagen se construye a partir de `node:24-slim` e instala únicamente las dependencias necesarias para producción.
+
+El contenedor:
+
+- Ejecuta la aplicación mediante `npm start`.
+- Utiliza el entorno `production` por defecto.
+- Ejecuta Node.js con un usuario sin privilegios de root.
+- Expone el puerto `3000`.
+- Crea los directorios necesarios para logs y archivos cargados.
+- Incluye un `HEALTHCHECK` que consulta el endpoint `/health`.
+
+### Requisitos previos
+
+- Docker Desktop instalado y en ejecución.
+- MongoDB funcionando y accesible desde el contenedor.
+
+### Construir la imagen
+
+Desde la raíz del proyecto, donde se encuentran `Dockerfile` y `.dockerignore`, ejecutar:
+
+```bash
+docker build -t shipnow-api .
+```
+
+El comando construye una imagen local llamada `shipnow-api`.
+
+### Configurar la conexión con MongoDB
+
+Cuando la API se ejecuta dentro de Docker, `localhost` hace referencia al propio contenedor y no al equipo Windows.
+
+Para conectarse a una instancia de MongoDB instalada en Windows, se utiliza:
+
+```text
+mongodb://host.docker.internal:27017/shipnow_production
+```
+
+El archivo `.env.production.example` sirve como referencia de configuración. Para Docker se debe proporcionar la URI de MongoDB accesible desde el contenedor.
+
+### Ejecutar el contenedor
+
+Ejemplo de ejecución utilizando el puerto `3001` del equipo y el puerto `3000` del contenedor:
+
+```bash
+docker run -d \
+  --name shipnow-api \
+  -p 3001:3000 \
+  -e NODE_ENV=production \
+  -e PORT=3000 \
+  -e LOG_LEVEL=info \
+  -e MONGODB_URI=mongodb://host.docker.internal:27017/shipnow_production \
+  shipnow-api:latest
+```
+
+La API estará disponible en:
+
+http://localhost:3001
+
+La documentación Swagger estará disponible en:
+
+http://localhost:3001/api/docs
+
+El Health Check estará disponible en:
+
+http://localhost:3001/health
+
+### Verificar el contenedor
+
+Consultar los contenedores en ejecución:
+
+```bash
+docker ps
+```
+
+Consultar los registros:
+
+```bash
+docker logs shipnow-api
+```
+
+Detener el contenedor:
+
+```bash
+docker stop shipnow-api
+```
+
+Eliminar el contenedor detenido:
+
+```bash
+docker rm shipnow-api
+```
+
+Para volver a utilizar el mismo nombre, primero debe eliminarse el contenedor anterior.
+
+### Persistencia de archivos y logs
+
+Los directorios `uploads/` y `logs/` se crean dentro del contenedor.
+
+Por defecto, los datos almacenados en el sistema de archivos del contenedor no deben considerarse persistentes al eliminarlo o recrearlo.
+
+Para conservarlos entre ejecuciones se pueden utilizar volúmenes Docker:
+
+```bash
+docker volume create shipnow-uploads
+docker volume create shipnow-logs
+```
+
+Al iniciar el contenedor, se pueden montar:
+
+```bash
+-v shipnow-uploads:/app/uploads
+-v shipnow-logs:/app/logs
+```
+
+La información de MongoDB se almacena en la instancia de base de datos configurada mediante `MONGODB_URI`, independientemente del ciclo de vida del contenedor de la API.
+
+### Archivos excluidos de la imagen
+
+El archivo `.dockerignore` evita incorporar archivos innecesarios o sensibles al contexto de construcción.
+
+Entre los elementos excluidos se encuentran:
+
+- `node_modules/`
+- `.env` y archivos de entorno reales.
+- `.git/`
+- `logs/`
+- Archivos generados en `uploads/`.
+- `tests/`
+- `coverage/`
+- Archivos temporales.
+
+Los archivos de ejemplo de configuración se conservan como referencia, pero no contienen credenciales reales.
+
 ## Control de versiones
 
 El repositorio excluye archivos que no deben compartirse, como:
@@ -470,7 +723,15 @@ El repositorio excluye archivos que no deben compartirse, como:
 - `node_modules/`
 - `.env`
 - `.env.test`
+- `.env.production`
 - Archivos de logs generados.
 - Archivos cargados por usuarios en `uploads/`.
+- Archivos temporales y resultados de cobertura.
 
-Los archivos de ejemplo de configuración `.env.example` y `.env.test.example` se mantienen disponibles para facilitar la instalación y ejecución del proyecto.
+Los archivos de ejemplo de configuración se mantienen disponibles para facilitar la instalación y ejecución del proyecto:
+
+- `.env.example`
+- `.env.test.example`
+- `.env.production.example`
+
+Los archivos de configuración reales y cualquier credencial deben mantenerse fuera del repositorio.
