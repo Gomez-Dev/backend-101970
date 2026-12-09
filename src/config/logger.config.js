@@ -1,5 +1,4 @@
 import winston from "winston";
-import DailyRotateFile from "winston-daily-rotate-file";
 import { config } from "./env.config.js";
 
 const customLevels = {
@@ -32,11 +31,23 @@ const logFormat = winston.format.combine(
   }),
 );
 
-const logger = winston.createLogger({
-  levels: customLevels.levels,
-  level: config.logLevel,
-  format: logFormat,
-  transports: [
+const transports = [
+  // Registro general de actividad
+  new winston.transports.File({
+    filename: "logs/combined.log",
+    level: config.logLevel,
+  }),
+
+  // Registro exclusivo de errores y niveles superiores
+  new winston.transports.File({
+    filename: "logs/error.log",
+    level: "error",
+  }),
+];
+
+// La consola se utiliza exclusivamente en desarrollo.
+if (config.nodeEnv === "development") {
+  transports.push(
     new winston.transports.Console({
       level: config.logLevel,
       format: winston.format.combine(
@@ -44,29 +55,14 @@ const logger = winston.createLogger({
         logFormat,
       ),
     }),
+  );
+}
 
-    new DailyRotateFile({
-      filename: "logs/application-%DATE%.log",
-      datePattern: "YYYY-MM-DD",
-      maxSize: "10m",
-      maxFiles: "14d",
-      level: config.logLevel,
-    }),
-
-    new winston.transports.File({
-      filename: "logs/error.log",
-      level: "error",
-      maxsize: 10 * 1024 * 1024,
-    }),
-
-    new DailyRotateFile({
-      filename: "logs/error-%DATE%.log",
-      datePattern: "YYYY-MM-DD",
-      maxSize: "10m",
-      maxFiles: "14d",
-      level: "error",
-    }),
-  ],
+const logger = winston.createLogger({
+  levels: customLevels.levels,
+  level: config.logLevel,
+  format: logFormat,
+  transports,
 });
 
 export default logger;

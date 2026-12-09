@@ -5,12 +5,12 @@
  *     tags:
  *       - Orders
  *     summary: Obtener pedidos paginados
- *     description: Devuelve el listado de pedidos registrados mediante paginación. El límite predeterminado es de 10 pedidos y el máximo permitido es de 100.
+ *     description: Devuelve el listado de pedidos registrados mediante paginación. El valor predeterminado es de 10 pedidos por página y el máximo permitido es de 100. Si los parámetros son inválidos o menores que 1, se utilizan los valores predeterminados. Los límites superiores a 100 se ajustan automáticamente a 100.
  *     parameters:
  *       - in: query
  *         name: page
  *         required: false
- *         description: Número de página solicitada.
+ *         description: Número de página solicitada. Si el valor es inválido o menor que 1, se utiliza 1.
  *         schema:
  *           type: integer
  *           minimum: 1
@@ -18,7 +18,7 @@
  *       - in: query
  *         name: limit
  *         required: false
- *         description: Cantidad de pedidos por página. El máximo permitido es 100.
+ *         description: Cantidad de pedidos por página. Si el valor es inválido o menor que 1, se utiliza 10. Los valores superiores a 100 se limitan automáticamente a 100.
  *         schema:
  *           type: integer
  *           minimum: 1

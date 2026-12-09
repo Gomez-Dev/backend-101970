@@ -69,6 +69,9 @@ const deliverySchema = new mongoose.Schema(
   },
 );
 
+// Índice compuesto para optimizar el listado paginado de entregas.
+deliverySchema.index({ createdAt: -1, _id: -1 });
+
 const Delivery = mongoose.model("Delivery", deliverySchema);
 
 export default Delivery;

@@ -13,7 +13,7 @@ API REST desarrollada con Node.js, Express y MongoDB para gestionar usuarios, pr
 - Winston
 - Swagger / OpenAPI
 - Multer
-- Docker
+- Docker y Docker Compose
 - Postman
 
 ## Arquitectura
@@ -481,7 +481,7 @@ El entorno de pruebas utiliza una base de datos independiente de la utilizada du
 
 Antes de ejecutar los tests, es necesario:
 
-1. Tener MongoDB instalado y funcionando localmente en el puerto `27017`.
+1. Tener MongoDB instalado y funcionando localmente en el puerto `27017`, o utilizar la instancia MongoDB de Docker Compose.
 2. Crear el archivo `.env.test` a partir del archivo `.env.test.example`.
 
 Desde Git Bash, ejecutar:
@@ -490,7 +490,9 @@ Desde Git Bash, ejecutar:
 cp .env.test.example .env.test
 ```
 
-El archivo `.env.test` debe contener:
+El archivo `.env.test` debe contener los valores correspondientes a la instancia MongoDB utilizada.
+
+Si se utiliza MongoDB local:
 
 ```env
 PORT=3001
@@ -499,7 +501,16 @@ NODE_ENV=test
 LOG_LEVEL=error
 ```
 
-La base de datos `shipnow_test` es independiente de la base de desarrollo `shipnow`.
+Si se utiliza el servicio MongoDB de Docker Compose, publicado en el puerto `27018`:
+
+```env
+PORT=3001
+MONGODB_URI=mongodb://127.0.0.1:27018/shipnow_test
+NODE_ENV=test
+LOG_LEVEL=error
+```
+
+La base de datos `shipnow_test` es independiente de la base de desarrollo `shipnow` y de la base de producción `shipnow_production`.
 
 El archivo `tests/setup.js` se encarga de:
 
@@ -563,11 +574,14 @@ El nivel mínimo se configura mediante la variable `LOG_LEVEL`.
 
 Los archivos generados incluyen:
 
-- `logs/application-AAAA-MM-DD.log`: registros generales con rotación diaria.
-- `logs/error.log`: registros de nivel `error` y superiores.
-- `logs/error-AAAA-MM-DD.log`: historial rotativo de errores.
+- `logs/combined.log`: registro general de actividad según el nivel mínimo configurado.
+- `logs/error.log`: registro exclusivo de errores y niveles superiores.
+
+La salida por consola se habilita exclusivamente en el entorno de desarrollo.
 
 Los archivos de logs generados se excluyen de Git mediante `.gitignore` y de la imagen Docker mediante `.dockerignore`.
+
+En Docker Compose, los logs se conservan mediante el volumen `logs_data`, montado en `/app/logs`.
 
 ## Modelos, relaciones y constantes
 
@@ -582,14 +596,17 @@ Los roles, estados y prioridades están centralizados en `src/constants/index.js
 
 ## Docker
 
-El proyecto incorpora Docker para construir y ejecutar la API dentro de un contenedor independiente.
+El proyecto incorpora Docker y Docker Compose para construir y ejecutar la API y MongoDB dentro de contenedores independientes.
 
-La imagen se construye a partir de `node:24-slim` e instala únicamente las dependencias necesarias para producción.
+La imagen de la API se construye a partir de `node:24-slim` mediante un proceso multi-stage:
 
-El contenedor:
+1. Etapa de dependencias: instala las dependencias necesarias para producción mediante `npm ci --omit=dev`.
+2. Etapa de producción: copia las dependencias y los archivos necesarios de la aplicación.
+
+El contenedor de la API:
 
 - Ejecuta la aplicación mediante `npm start`.
-- Utiliza el entorno `production` por defecto.
+- Utiliza el entorno `production`.
 - Ejecuta Node.js con un usuario sin privilegios de root.
 - Expone el puerto `3000`.
 - Crea los directorios necesarios para logs y archivos cargados.
@@ -598,44 +615,65 @@ El contenedor:
 ### Requisitos previos
 
 - Docker Desktop instalado y en ejecución.
-- MongoDB funcionando y accesible desde el contenedor.
+- Docker Compose disponible.
 
-### Construir la imagen
+### Servicios de Docker Compose
 
-Desde la raíz del proyecto, donde se encuentran `Dockerfile` y `.dockerignore`, ejecutar:
+El archivo `docker-compose.yml` define dos servicios:
 
-```bash
-docker build -t shipnow-api .
-```
+| Servicio  | Imagen                                       | Función                      |
+| --------- | -------------------------------------------- | ---------------------------- |
+| `api`     | Construida localmente mediante el Dockerfile | Ejecuta la API ShipNow       |
+| `mongodb` | `mongo:8.0`                                  | Proporciona la base de datos |
 
-El comando construye una imagen local llamada `shipnow-api`.
-
-### Configurar la conexión con MongoDB
-
-Cuando la API se ejecuta dentro de Docker, `localhost` hace referencia al propio contenedor y no al equipo Windows.
-
-Para conectarse a una instancia de MongoDB instalada en Windows, se utiliza:
+La API se conecta a MongoDB mediante la red interna de Docker:
 
 ```text
-mongodb://host.docker.internal:27017/shipnow_production
+mongodb://mongodb:27017/shipnow_production
 ```
 
-El archivo `.env.production.example` sirve como referencia de configuración. Para Docker se debe proporcionar la URI de MongoDB accesible desde el contenedor.
+MongoDB utiliza el puerto `27017` dentro de la red Docker y se publica en el puerto `27018` del equipo anfitrión.
 
-### Ejecutar el contenedor
+La API utiliza el puerto `3000` dentro del contenedor y se publica en el puerto `3001` del equipo anfitrión.
 
-Ejemplo de ejecución utilizando el puerto `3001` del equipo y el puerto `3000` del contenedor:
+### Construir y ejecutar los servicios
+
+Desde la raíz del proyecto, donde se encuentran `Dockerfile`, `.dockerignore` y `docker-compose.yml`, ejecutar:
 
 ```bash
-docker run -d \
-  --name shipnow-api \
-  -p 3001:3000 \
-  -e NODE_ENV=production \
-  -e PORT=3000 \
-  -e LOG_LEVEL=info \
-  -e MONGODB_URI=mongodb://host.docker.internal:27017/shipnow_production \
-  shipnow-api:latest
+docker compose up -d --build
 ```
+
+Docker Compose:
+
+- Construye la imagen de la API.
+- Crea la red interna de los servicios.
+- Crea los volúmenes persistentes.
+- Inicia MongoDB.
+- Espera a que MongoDB supere su healthcheck.
+- Inicia la API después de verificar la disponibilidad de MongoDB.
+
+### Verificar los contenedores
+
+Consultar los servicios:
+
+```bash
+docker compose ps
+```
+
+Consultar los registros de la API:
+
+```bash
+docker compose logs --tail=30 api
+```
+
+Consultar los registros de MongoDB:
+
+```bash
+docker compose logs --tail=30 mongodb
+```
+
+### Acceder a la API
 
 La API estará disponible en:
 
@@ -649,55 +687,103 @@ El Health Check estará disponible en:
 
 http://localhost:3001/health
 
-### Verificar el contenedor
+MongoDB estará disponible desde el equipo anfitrión en:
 
-Consultar los contenedores en ejecución:
-
-```bash
-docker ps
+```text
+mongodb://127.0.0.1:27018/shipnow_production
 ```
 
-Consultar los registros:
+Dentro de la red Docker, los servicios se comunican utilizando sus nombres de servicio y puertos internos.
+
+### Healthchecks
+
+El servicio MongoDB cuenta con una comprobación de salud mediante `mongosh` y `db.adminCommand('ping')`.
+
+El contenedor de la API incluye un `HEALTHCHECK` que realiza una solicitud al endpoint `/health`.
+
+Esto permite comprobar el estado de los servicios y facilita la detección de contenedores que no responden correctamente.
+
+### Persistencia mediante volúmenes
+
+Docker Compose define tres volúmenes:
+
+| Volumen        | Directorio del contenedor | Contenido         |
+| -------------- | ------------------------- | ----------------- |
+| `mongodb_data` | `/data/db`                | Datos de MongoDB  |
+| `uploads_data` | `/app/uploads`            | Archivos cargados |
+| `logs_data`    | `/app/logs`               | Archivos de logs  |
+
+Los volúmenes permiten conservar los datos aunque los contenedores se detengan, se eliminen o se vuelvan a crear.
+
+### Administrar los servicios
+
+Detener y eliminar los contenedores y la red, conservando los volúmenes:
 
 ```bash
-docker logs shipnow-api
+docker compose down
 ```
 
-Detener el contenedor:
+Volver a iniciar los servicios:
 
 ```bash
-docker stop shipnow-api
+docker compose up -d
 ```
 
-Eliminar el contenedor detenido:
+Reconstruir la imagen de la API sin utilizar la caché:
 
 ```bash
-docker rm shipnow-api
+docker compose build --no-cache api
 ```
 
-Para volver a utilizar el mismo nombre, primero debe eliminarse el contenedor anterior.
-
-### Persistencia de archivos y logs
-
-Los directorios `uploads/` y `logs/` se crean dentro del contenedor.
-
-Por defecto, los datos almacenados en el sistema de archivos del contenedor no deben considerarse persistentes al eliminarlo o recrearlo.
-
-Para conservarlos entre ejecuciones se pueden utilizar volúmenes Docker:
+Recrear los contenedores utilizando la imagen reconstruida:
 
 ```bash
-docker volume create shipnow-uploads
-docker volume create shipnow-logs
+docker compose up -d --force-recreate
 ```
 
-Al iniciar el contenedor, se pueden montar:
+Para eliminar también los volúmenes y sus datos persistentes:
 
 ```bash
--v shipnow-uploads:/app/uploads
--v shipnow-logs:/app/logs
+docker compose down -v
 ```
 
-La información de MongoDB se almacena en la instancia de base de datos configurada mediante `MONGODB_URI`, independientemente del ciclo de vida del contenedor de la API.
+**Importante:** el último comando elimina los datos persistidos en los volúmenes, incluidos los datos de MongoDB, los archivos cargados y los logs. Esta operación no puede deshacerse.
+
+### Ejecución alternativa con Docker
+
+También es posible construir y ejecutar únicamente la API sin Docker Compose.
+
+Construir la imagen:
+
+```bash
+docker build -t shipnow-api .
+```
+
+Ejecutar el contenedor:
+
+```bash
+docker run -d \
+  --name shipnow-api \
+  --restart unless-stopped \
+  -p 3001:3000 \
+  -e NODE_ENV=production \
+  -e PORT=3000 \
+  -e LOG_LEVEL=info \
+  -e MONGODB_URI=mongodb://host.docker.internal:27017/shipnow_production \
+  -v shipnow-uploads:/app/uploads \
+  -v shipnow-logs:/app/logs \
+  shipnow-api:latest
+```
+
+Esta modalidad requiere que MongoDB esté disponible y accesible desde el contenedor.
+
+En Windows, `host.docker.internal` permite acceder a servicios que se ejecutan en el equipo anfitrión.
+
+La API estará disponible en:
+
+http://localhost:3001
+
+Los volúmenes `shipnow-uploads` y `shipnow-logs` permiten conservar los archivos cargados y los logs generados.
 
 ### Archivos excluidos de la imagen
 
@@ -733,5 +819,3 @@ Los archivos de ejemplo de configuración se mantienen disponibles para facilita
 - `.env.example`
 - `.env.test.example`
 - `.env.production.example`
-
-Los archivos de configuración reales y cualquier credencial deben mantenerse fuera del repositorio.

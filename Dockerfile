@@ -1,39 +1,48 @@
+# ==========================================
+# ETAPA 1: Instalación de dependencias
+# ==========================================
+FROM node:24-slim AS dependencies
 
-# Imagen oficial de Node.js 24
-FROM node:24-slim
-
-# Directorio de trabajo
 WORKDIR /app
 
-# Copiar archivos de dependencias
 COPY package*.json ./
 
-# Instalar solamente dependencias de producción
 RUN npm ci --omit=dev
 
-# Crear directorios necesarios para logs y archivos cargados
-RUN mkdir -p /app/logs \
-    /app/uploads/users \
-    /app/uploads/deliveries \
-    && chown -R node:node /app
+# ==========================================
+# ETAPA 2: Imagen final de producción
+# ==========================================
+FROM node:24-slim AS production
 
-# Copiar el código fuente
-COPY --chown=node:node src ./src
+WORKDIR /app
 
-# Configuración predeterminada del contenedor
 ENV NODE_ENV=production
 ENV PORT=3000
 ENV LOG_LEVEL=info
 
-# Puerto de la API
-EXPOSE 3000
+# Copiar dependencias de producción
+COPY --from=dependencies --chown=node:node /app/node_modules ./node_modules
 
-# Ejecutar con un usuario sin privilegios de root
+# Copiar archivos de configuración
+COPY --chown=node:node package*.json ./
+
+# Copiar código fuente
+COPY --chown=node:node src ./src
+
+# Crear directorios de escritura
+RUN mkdir -p /app/logs \
+    /app/uploads/users \
+    /app/uploads/deliveries \
+    && chown -R node:node /app/logs /app/uploads
+
+# Ejecutar sin privilegios de root
 USER node
 
-# Comprobar el estado de la API
-HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
-    CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+EXPOSE 3000
 
-# Iniciar la aplicación
+# Comprobar estado de la API
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+    CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT || 3000)+'/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+
+# Iniciar aplicación
 CMD ["npm", "start"]

@@ -82,6 +82,9 @@ const userSchema = new mongoose.Schema(
   },
 );
 
+// Índice compuesto para optimizar el ordenamiento del listado de usuarios.
+userSchema.index({ createdAt: -1, _id: -1 });
+
 const User = mongoose.model("User", userSchema);
 
 export default User;
